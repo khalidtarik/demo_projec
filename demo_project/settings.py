@@ -3,30 +3,28 @@ Django settings for demo_project project.
 """
 
 from pathlib import Path
-# Import config function to read environment variables from .env file
-from decouple import config
-# Import os module for operating system interface
 import os
 import dj_database_url
 import environ
+
 # Build paths inside the project
 BASE_DIR = Path(__file__).resolve().parent.parent
-ENVIRONMENT = os.getenv('ENVIRONMENT', 'development')
-POSTGRES_LOCALLY = os.getenv('POSTGRES_LOCALLY', 'False').lower() == 'true'
-
-
 
 # Initialize environment variables
 env = environ.Env()
-environ.Env.read_env()  # reads the .env file if it exists
+# Read .env file from BASE_DIR
+environ.Env.read_env(os.path.join(BASE_DIR, '.env'))
 
 # SECURITY WARNING: keep the secret key used in production secret!
-# SECRET_KEY is used for cryptographic signing (sessions, cookies, etc.)
-# config() reads from .env file to keep sensitive data out of source code
-SECRET_KEY = config('SECRET_KEY')
+SECRET_KEY = env('SECRET_KEY')
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = config('DEBUG', default=False, cast=bool)
+DEBUG = env('DEBUG', default=False, cast=bool)
+# Security settings for production
+if not DEBUG:
+    SECURE_SSL_REDIRECT = True
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
 
 ALLOWED_HOSTS = ['.railway.app', 'localhost', '127.0.0.1']
 
@@ -49,18 +47,16 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
-    'whitenoise.middleware.WhiteNoiseMiddleware', 
 ]
 
-
 ROOT_URLCONF = 'demo_project.urls'
-
 
 TEMPLATES = [
     {
@@ -80,12 +76,8 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'demo_project.wsgi.application'
 
-# DATABASE: prefer DATABASE_URL (Railway), else local sqlite fallback
-env = environ.Env()
-environ.Env.read_env()  # 👈 This line loads your .env file
-
-# existing code...
-
+# DATABASE Configuration
+# Default to SQLite
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
@@ -93,9 +85,13 @@ DATABASES = {
     }
 }
 
-# If DATABASE_URL is present, override default database
-if env('DATABASE_URL', default=None):
-    DATABASES['default'] = dj_database_url.parse(env('DATABASE_URL'))
+# Override with PostgreSQL if DATABASE_URL exists
+DATABASE_URL = env('DATABASE_URL', default=None)
+if DATABASE_URL:
+    DATABASES['default'] = dj_database_url.parse(DATABASE_URL)
+    print("✅ Connected to PostgreSQL")
+else:
+    print("⚠️ Using SQLite (DATABASE_URL not found)")
 
 # Password validation
 AUTH_PASSWORD_VALIDATORS = [
@@ -123,29 +119,24 @@ USE_TZ = True
 STATIC_URL = 'static/'
 STATICFILES_DIRS = [BASE_DIR / 'static']
 STATIC_ROOT = os.path.join(BASE_DIR, 'staticfiles')
-
-
-
+STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
 
 # Default primary key field type
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 # Authentication settings
-# URL to redirect to when @login_required decorator is used
 LOGIN_URL = 'login'
-# URL to redirect to after successful login
 LOGIN_REDIRECT_URL = 'home'
-# URL to redirect to after logout
 LOGOUT_REDIRECT_URL = 'login'
 
 # Email configuration for Gmail
 EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
-EMAIL_HOST = config('EMAIL_HOST')
-EMAIL_PORT = config('EMAIL_PORT', cast=int)
-EMAIL_USE_TLS = config('EMAIL_USE_TLS', cast=bool)
-EMAIL_HOST_USER = config('EMAIL_HOST_USER')
-EMAIL_HOST_PASSWORD = config('EMAIL_HOST_PASSWORD')
-DEFAULT_FROM_EMAIL = config('EMAIL_HOST_USER')
+EMAIL_HOST = env('EMAIL_HOST')
+EMAIL_PORT = env('EMAIL_PORT', cast=int)
+EMAIL_USE_TLS = env('EMAIL_USE_TLS', cast=bool)
+EMAIL_HOST_USER = env('EMAIL_HOST_USER')
+EMAIL_HOST_PASSWORD = env('EMAIL_HOST_PASSWORD')
+DEFAULT_FROM_EMAIL = env('EMAIL_HOST_USER')
 
 # Crispy Forms
 CRISPY_ALLOWED_TEMPLATE_PACKS = "bootstrap5"
@@ -156,4 +147,3 @@ AUTH_USER_MODEL = 'authentication.User'
 
 # Company domain restriction
 ALLOWED_EMAIL_DOMAIN = 'sydney.edu.pl'
-STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
